@@ -256,6 +256,16 @@
   </div>
 
 
+
+  <div class="panel">
+    <div class="info-title">心臓アニメーション（波形と同期）</div>
+    <p class="info-desc">P波で心房、QRS波で心室が収縮します。黄色い点は刺激伝導系（洞結節→房室結節→ヒス束→脚）です。波形を変えると動きも変わります。</p>
+    <div style="text-align:center;">
+      <canvas id="heartCanvas" width="360" height="340" style="max-width:100%;"></canvas>
+      <div id="heartLabel" style="font-weight:bold;color:#1e40af;min-height:1.4em;"></div>
+      <button id="btnHeart" class="btn-primary" style="margin-top:8px;">アニメーション再生</button>
+    </div>
+  </div>
   <div class="panel" id="quizPanel">
     <div class="info-title">心電図検定対策モード</div>
     <p class="info-desc">級を選んで「出題する」を押すと、波形名を隠してランダムに出題します。4級＝基礎・モニター中心、3級＝不整脈中心、2級＝虚血・ペースメーカー含む全範囲。答えを選ぶと解説が表示されます。</p>
@@ -1242,6 +1252,101 @@
       });
     });
   });
+
+  // ===== 心臓アニメーション（波形と同期） =====
+  const heartCanvas = document.getElementById('heartCanvas');
+  const hctx = heartCanvas.getContext('2d');
+  const heartLabel = document.getElementById('heartLabel');
+  let heartPlaying = false, heartStart = 0, heartOffset = 0;
+  function drawHeart(tSec) {
+    const W = heartCanvas.width, H = heartCanvas.height;
+    hctx.clearRect(0, 0, W, H);
+    // イベントから心房・心室の収縮量を計算
+    let atrial = 0, vent = 0, spike = false;
+    const events = buildEventTimeline();
+    if (currentRhythm === 'vf') {
+      atrial = 0.3 + 0.3 * Math.sin(tSec * 40);
+      vent = 0.3 + 0.3 * Math.sin(tSec * 47 + 2);
+    } else if (currentRhythm === 'af') {
+      atrial = 0.25 + 0.2 * Math.sin(tSec * 55) * Math.sin(tSec * 31);
+    }
+    events.pList.forEach(p => {
+      const dt = tSec - p.time;
+      if (dt > 0 && dt < 0.18) atrial = Math.max(atrial, Math.sin(dt / 0.18 * Math.PI));
+    });
+    events.qrsList.forEach(ev => {
+      const pq = ev.params && ev.params.pqInterval ? ev.params.pqInterval : 0.16;
+      if (ev.kind === 'normal' && !(ev.params && ev.params.pAmpZero)) {
+        const dt = tSec - (ev.time - pq);
+        if (dt > 0 && dt < 0.18) atrial = Math.max(atrial, Math.sin(dt / 0.18 * Math.PI));
+      }
+      const dt = tSec - ev.time;
+      if (dt > 0 && dt < 0.30) vent = Math.max(vent, Math.sin(dt / 0.30 * Math.PI));
+      if (ev.wideMode === 'pacemaker' && dt > -0.07 && dt < 0) spike = true;
+    });
+    const cx = W / 2, cy = H / 2 + 10;
+    // 心室（下部・大きな塊）
+    const vs = 1 - vent * 0.13;
+    hctx.save(); hctx.translate(cx, cy + 55); hctx.scale(vs, vs);
+    hctx.beginPath();
+    hctx.moveTo(-78, -70);
+    hctx.bezierCurveTo(-95, 10, -55, 95, 0, 125);
+    hctx.bezierCurveTo(55, 95, 95, 10, 78, -70);
+    hctx.bezierCurveTo(40, -88, -40, -88, -78, -70);
+    const miColor = currentRhythm.startsWith('ami') ? '#7f1d1d' : '#b91c1c';
+    hctx.fillStyle = vent > 0.5 ? '#dc2626' : miColor;
+    hctx.fill(); hctx.restore();
+    // 心房（上部・左右）
+    const as = 1 - atrial * 0.16;
+    [-52, 52].forEach(dx => {
+      hctx.save(); hctx.translate(cx + dx, cy - 62); hctx.scale(as, as);
+      hctx.beginPath(); hctx.ellipse(0, 0, 46, 34, dx < 0 ? -0.3 : 0.3, 0, Math.PI * 2);
+      hctx.fillStyle = atrial > 0.5 ? '#f87171' : '#ef4444';
+      hctx.fill(); hctx.restore();
+    });
+    // 大動脈・肺動脈
+    hctx.strokeStyle = '#991b1b'; hctx.lineWidth = 16; hctx.lineCap = 'round';
+    hctx.beginPath(); hctx.moveTo(cx + 18, cy - 78); hctx.quadraticCurveTo(cx + 22, cy - 128, cx + 62, cy - 122); hctx.stroke();
+    hctx.strokeStyle = '#2563eb';
+    hctx.beginPath(); hctx.moveTo(cx - 20, cy - 78); hctx.quadraticCurveTo(cx - 30, cy - 118, cx - 66, cy - 112); hctx.stroke();
+    // 刺激伝導系（洞結節→房室結節→ヒス束→脚）
+    hctx.fillStyle = '#facc15';
+    const nodes = [[cx - 78, cy - 78], [cx, cy - 30], [cx, cy + 2]];
+    nodes.forEach(([x, y], i) => {
+      const active = (i === 0 && atrial > 0.3) || (i > 0 && vent > 0.1 && vent < 0.9);
+      hctx.beginPath(); hctx.arc(x, y, active ? 8 : 5, 0, Math.PI * 2);
+      hctx.fillStyle = active ? '#fde047' : '#a16207'; hctx.fill();
+    });
+    hctx.strokeStyle = '#facc15'; hctx.lineWidth = 3;
+    hctx.beginPath(); hctx.moveTo(cx, cy + 2); hctx.lineTo(cx - 42, cy + 78);
+    hctx.moveTo(cx, cy + 2); hctx.lineTo(cx + 42, cy + 78); hctx.stroke();
+    if (spike) {
+      hctx.fillStyle = '#0ea5e9'; hctx.font = 'bold 15px sans-serif';
+      hctx.fillText('⚡ペーシング', cx + 60, cy - 40);
+    }
+    // ラベル
+    hctx.fillStyle = '#334155'; hctx.font = '12px sans-serif';
+    hctx.fillText('心房', cx - 118, cy - 62);
+    hctx.fillText('心室', cx + 92, cy + 70);
+    hctx.fillText('洞結節', cx - 128, cy - 92);
+    heartLabel.textContent =
+      currentRhythm === 'vf' ? '心室が細かく震え、血液を送り出せていません' :
+      currentRhythm === 'af' ? '心房が震え（細動）、心室の拍動が不整です' :
+      currentRhythm === 'avb3' ? '心房と心室が別々に拍動しています（房室解離）' :
+      vent > 0.5 ? '心室収縮（QRS波）' : atrial > 0.5 ? '心房収縮（P波）' : '拡張期（血液が流れ込む）';
+  }
+  function heartLoop(now) {
+    if (!heartPlaying) return;
+    const t = ((now - heartStart) / 1000 + heartOffset) % 10;
+    drawHeart(t);
+    requestAnimationFrame(heartLoop);
+  }
+  document.getElementById('btnHeart').addEventListener('click', (e) => {
+    heartPlaying = !heartPlaying;
+    e.target.textContent = heartPlaying ? 'アニメーション停止' : 'アニメーション再生';
+    if (heartPlaying) { heartStart = performance.now(); requestAnimationFrame(heartLoop); }
+  });
+  drawHeart(0.6);
 
   // 初期描画
   updateState(true);
