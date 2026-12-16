@@ -191,7 +191,7 @@
   <div class="panel">
     <div class="controls-grid">
       <div class="control-group">
-        <label for="rhythmSelect">疾患・波形パターン（全22種）</label>
+        <label for="rhythmSelect">疾患・波形パターン（全25種）</label>
         <select id="rhythmSelect">
           <optgroup label="基本・洞調律">
             <option value="nsr" selected>正常洞調律 (NSR)</option>
@@ -228,6 +228,9 @@
           <optgroup label="電解質異常・デバイス">
             <option value="hyperk">高カリウム血症（テント状T波）</option>
             <option value="pacemaker">ペースメーカー調律（右室心尖部ペーシング）</option>
+            <option value="wpw">WPW症候群（デルタ波）</option>
+            <option value="longqt">QT延長症候群</option>
+            <option value="hypok">低カリウム血症（U波増高）</option>
           </optgroup>
         </select>
       </div>
@@ -258,7 +261,7 @@
     <p class="info-desc">級を選んで「出題する」を押すと、波形名を隠してランダムに出題します。4級＝基礎・モニター中心、3級＝不整脈中心、2級＝虚血・ペースメーカー含む全範囲。答えを選ぶと解説が表示されます。</p>
     <div class="btn-group" style="margin:10px 0;">
       <select id="quizLevel"><option value="4">4級（基礎）</option><option value="3" selected>3級（不整脈中心）</option><option value="2">2級（全範囲）</option></select>
-      <button id="btnQuiz" class="btn-primary">出題する</button>
+      <button id="btnQuiz" class="btn-primary">波形問題を出題</button><button id="btnMeasure" class="btn-secondary">計測問題を出題</button>
       <span id="quizScore" style="font-weight:bold;align-self:center;"></span>
     </div>
     <div id="quizArea"></div>
@@ -471,6 +474,21 @@
       name: 'ペースメーカー調律（右室心尖部ペーシング）',
       defaultHr: 60, minHr: 50, maxHr: 100, hrFixed: false,
       desc: '全誘導同時に鋭い縦線状のペーシングスパイクが出現します。右室心尖部からのペーシングでは左室への興奮伝播が遅れるため、左脚ブロック様の波形（V1〜V3で陰性QRS、Ⅰ・V5〜V6で陽性幅広R波）を示します。'
+    },
+    wpw: {
+      name: 'WPW症候群 (Wolff-Parkinson-White)',
+      defaultHr: 72, minHr: 50, maxHr: 110, hrFixed: false,
+      desc: '副伝導路を介して心室が早期に興奮するため、PQ間隔が0.12秒未満に短縮し、QRS波の立ち上がりがなだらかなデルタ波を示します。発作性上室頻拍や心房細動を合併すると危険な場合があります。'
+    },
+    longqt: {
+      name: 'QT延長症候群 (Long QT Syndrome)',
+      defaultHr: 62, minHr: 45, maxHr: 100, hrFixed: false,
+      desc: 'QT間隔が延長し（QTc 0.45秒以上が目安）、T波が幅広くなります。トルサード・ド・ポアント（多形性心室頻拍）から心室細動へ移行する危険があり、薬剤性・電解質異常・先天性が原因となります。'
+    },
+    hypok: {
+      name: '低カリウム血症 (Hypokalemia)',
+      defaultHr: 78, minHr: 50, maxHr: 120, hrFixed: false,
+      desc: 'ST低下、T波の平低化に加え、T波の後にU波が増高して目立ちます。QT（QU）間隔が延長して見え、不整脈の誘因となります。'
     }
   };
 
@@ -575,6 +593,9 @@
         }
         break;
 
+      case 'hypok':
+        stOffset = -0.14; tAmp *= 0.35;
+        break;
       case 'hyperk':
         pAmp *= 0.45;
         qrsWidthScale = 1.25;
@@ -595,9 +616,9 @@
   // 通常・梗塞・肥大・高K血症の1心拍評価
   function evalLeadBeat(t, leadName, beatParams) {
     const lp = getLeadParams(leadName, beatParams);
-    const pqInterval = beatParams.pqInterval || 0.16;
+    const pqInterval = beatParams.pqInterval || (currentRhythm === 'wpw' ? 0.09 : 0.16);
     const qtScale = beatParams.qtScale || 1.0;
-    const tCenter = 0.27 * qtScale;
+    const tCenter = (currentRhythm === 'longqt' ? 0.42 : 0.27) * qtScale;
 
     let v = 0;
 
@@ -670,6 +691,19 @@
     // T波
     const tw = t < tCenter ? lp.tWidth * 1.08 : lp.tWidth * 0.86;
     v += gauss(t, tCenter, tw, lp.tAmp);
+
+    if (currentRhythm === 'wpw') {
+      // デルタ波: QRS立ち上がりのなだらかな隆起
+      const dir = leadName === 'aVR' ? -1 : 1;
+      v += gauss(t, -0.038, 0.020, 0.38 * dir);
+    }
+    if (currentRhythm === 'hypok') {
+      // T波平低化は基底値で近似し、U波を追加
+      v += gauss(t, tCenter + 0.16, 0.035, leadName === 'aVR' ? -0.18 : 0.30);
+    }
+    if (currentRhythm === 'longqt') {
+      v += gauss(t, tCenter + 0.10, 0.060, lp.tAmp * 0.5);
+    }
 
     return v;
   }
@@ -813,7 +847,7 @@
         events.qrsList.push({ time: t, kind: 'wide', wideMode: 'pacemaker' });
       }
     } else {
-      // nsr, sb, st, ami_ant, ami_inf, ami_lat, angina, crbbb, clbbb, lvh, hyperk
+      // nsr, sb, st, ami_ant, ami_inf, ami_lat, angina, crbbb, clbbb, lvh, hyperk, wpw, longqt, hypok
       for (let t = 0.35; t < maxTime; t += rrBase) {
         events.qrsList.push({ time: t, kind: 'normal', params: { qtScale } });
       }
@@ -1092,6 +1126,34 @@
     '3': ['nsr','sb','st','af','afl','psvt','pvc','vt','vf','avb1','avb2_w','avb2_m','avb3','crbbb','clbbb'],
     '2': Object.keys(RHYTHMS)
   };
+  // 解説（判読ポイント・鑑別・対応）
+  const EXPLAIN = {
+    nsr: 'ポイント：Ⅰ・Ⅱ・aVFで陽性P波、aVRで陰性P波、PQ間隔0.12〜0.20秒、QRS幅0.12秒未満。鑑別：洞調律でも心拍数60未満は洞性徐脈、100超は洞性頻脈。対応：正常範囲。',
+    sb: 'ポイント：波形は正常で心拍数60未満、RR間隔5大マス以上。鑑別：房室ブロックではP波とQRSの関係が崩れる。対応：無症状なら経過観察、めまい・失神があれば報告。',
+    st: 'ポイント：洞性P波を伴い心拍数100超。鑑別：PSVTは150以上でP波が見えにくい。対応：発熱・疼痛・脱水など原因を探す。',
+    ami_ant: 'ポイント：V1〜V4のST上昇と異常Q波、下壁誘導のミラーイメージST低下。鑑別：早期再分極は異常Q波やミラーイメージを伴いにくい。対応：緊急。12誘導をすぐ医師へ報告し、再灌流療法の準備。',
+    ami_inf: 'ポイント：Ⅱ・Ⅲ・aVFのST上昇、Ⅰ・aVLのST低下（ミラーイメージ）。鑑別：右室梗塞合併では硝酸薬で血圧低下に注意。対応：緊急報告。徐脈・房室ブロックの合併に注意。',
+    ami_lat: 'ポイント：Ⅰ・aVL・V5・V6のST上昇、Ⅲ・aVFのST低下。鑑別：左室肥大のストレイン型はST低下と陰性T波が主体。対応：緊急報告。',
+    angina: 'ポイント：広範なST低下、異常Q波なし、aVRで軽度ST上昇。鑑別：左主幹部病変ではaVRのST上昇が目立つ。対応：胸痛の有無を確認し報告、安静とモニター。',
+    crbbb: 'ポイント：QRS幅0.12秒以上、V1・V2のrsR′（M字型）、Ⅰ・V5・V6の幅広S波。鑑別：左脚ブロックはV1で深いQS波。対応：新規出現や胸痛合併時は報告。',
+    clbbb: 'ポイント：QRS幅0.12秒以上、V1・V2の深いQS波、Ⅰ・aVL・V5・V6の幅広R波と陰性T波。鑑別：新規の左脚ブロック＋胸痛は心筋梗塞として扱う。対応：症状があれば緊急報告。',
+    lvh: 'ポイント：SV1＋RV5≧3.5mV、Ⅰ・aVL・V5・V6のST低下と陰性T波（ストレイン型）。鑑別：側壁梗塞はST上昇が主体。対応：血圧管理と経過観察。',
+    af: 'ポイント：P波消失、基線の細動波、RR間隔が完全に不整。鑑別：心房粗動はノコギリ歯状F波で規則的。対応：心拍数と血圧を確認、抗凝固療法の有無を確認。',
+    afl: 'ポイント：Ⅱ・Ⅲ・aVFのノコギリ歯状F波（約300回/分）、伝導比で心室拍数が決まる。鑑別：心房細動はRR不整でF波なし。対応：心拍数が速ければ報告。',
+    psvt: 'ポイント：150〜220回/分の規則的な狭QRS頻拍、P波は判別困難。鑑別：洞性頻脈はP波が見え徐々に変化。対応：血圧と症状を確認し報告。',
+    pvc: 'ポイント：先行P波なし、予定より早い幅広QRS、代償性休止期。鑑別：心房期外収縮はQRS幅が狭い。対応：頻発・連発・R on Tは報告。',
+    vt: 'ポイント：幅広QRSの連続、胸部誘導の極性一致。鑑別：変行伝導を伴う上室頻拍との鑑別は難しいためVTとして扱う。対応：緊急。意識・脈を確認し救急コールと除細動器準備。',
+    vf: 'ポイント：P波・QRS・T波が消失し不規則なうねりのみ。鑑別：電極外れのアーチファクトと区別し、まず患者を見る。対応：直ちにCPRと除細動。',
+    avb1: 'ポイント：PQ間隔0.20秒超、全P波にQRSが追従。鑑別：Ⅱ度はQRS脱落を伴う。対応：多くは経過観察、薬剤の影響を確認。',
+    avb2_w: 'ポイント：PQ間隔が徐々に延長してQRSが1拍脱落。鑑別：MobitzⅡ型はPQ一定で突然脱落。対応：症状があれば報告。',
+    avb2_m: 'ポイント：PQ間隔一定のまま突然QRS脱落。鑑別：Wenckebach型より完全ブロックへ移行しやすい。対応：報告し、ペースメーカー適応を検討。',
+    avb3: 'ポイント：P波とQRSが独立（房室解離）、心室拍数は遅い。鑑別：心房細動＋完全ブロックではRRが規則的になる。対応：緊急報告、ペースメーカー準備。',
+    hyperk: 'ポイント：基底の狭いテント状T波、P波平低化、QRS幅拡大。鑑別：心筋梗塞のT波増高はST上昇を伴う。対応：緊急。採血結果と照合し報告。',
+    pacemaker: 'ポイント：全誘導同時のスパイクの後に幅広QRS。鑑別：スパイク後にQRSが続かない場合はペーシング不全。対応：設定レートと自己心拍の関係を確認。',
+    wpw: 'ポイント：PQ間隔0.12秒未満、デルタ波、QRS幅拡大。鑑別：心筋梗塞の異常Q波と誤認しない。対応：頻拍発作の既往を確認。心房細動合併時は危険。',
+    longqt: 'ポイント：QTc延長（0.45秒以上が目安）、幅広いT波。鑑別：低カリウム血症ではU波と融合しQU延長に見える。対応：原因薬剤と電解質を確認、トルサードに注意。',
+    hypok: 'ポイント：ST低下、T波平低化、U波増高。鑑別：高カリウム血症はテント状T波で逆。対応：採血と照合し補正、ジギタリス使用時は注意。'
+  };
   let quizAnswer = null, quizTotal = 0, quizCorrect = 0;
   const quizArea = document.getElementById('quizArea');
   const quizScore = document.getElementById('quizScore');
@@ -1121,7 +1183,55 @@
         infoDesc.textContent = RHYTHMS[quizAnswer].desc;
         document.getElementById('quizResult').innerHTML =
           `<p style="font-weight:bold;color:${ok ? '#15803d' : '#b91c1c'};">${ok ? '正解です。' : '不正解。正解は「' + RHYTHMS[quizAnswer].name.split(' (')[0] + '」です。'}</p>
-           <p class="info-desc">${RHYTHMS[quizAnswer].desc}</p>`;
+           <p class="info-desc">${RHYTHMS[quizAnswer].desc}</p><p class="info-desc" style="margin-top:6px;"><b>解説：</b>${EXPLAIN[quizAnswer] || ''}</p>`;
+      });
+    });
+  });
+
+  document.getElementById('btnMeasure').addEventListener('click', () => {
+    const kinds = ['hr','pq','qrs'];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    let question, correct, choices, explain;
+    if (kind === 'hr') {
+      rhythmSelect.value = 'nsr';
+      const hr = [40,50,60,75,100,120,150][Math.floor(Math.random()*7)];
+      currentHr = hr; hrSlider.value = hr; hrInput.value = hr;
+      cachedEvents = null; updateState(false);
+      question = 'この心電図の心拍数はおよそ何回/分ですか。（RR間隔の大マスの数から計算）';
+      correct = hr + '回/分';
+      choices = [...new Set([hr, Math.round(hr*0.75), Math.round(hr*1.33), hr+30, Math.max(30,hr-20)])].slice(0,5).map(v=>v+'回/分');
+      explain = `心拍数＝300÷RR間隔の大マス数。RR間隔は約${(300/hr).toFixed(1)}大マスなので、300÷${(300/hr).toFixed(1)}＝約${hr}回/分です。`;
+    } else if (kind === 'pq') {
+      rhythmSelect.value = Math.random() < 0.5 ? 'avb1' : 'nsr';
+      cachedEvents = null; updateState(true);
+      const isAvb = rhythmSelect.value === 'avb1';
+      question = 'PQ間隔について正しいものはどれですか。';
+      correct = isAvb ? '0.20秒を超えて延長している' : '正常範囲（0.12〜0.20秒）である';
+      choices = ['正常範囲（0.12〜0.20秒）である','0.20秒を超えて延長している','0.12秒未満に短縮している','P波が消失し測定できない'];
+      explain = isAvb ? 'PQ間隔は約0.28秒（約7小マス）で、0.20秒（5小マス）を超えるためⅠ度房室ブロックです。' : 'PQ間隔は約0.16秒（4小マス）で正常範囲です。0.12秒未満はWPW症候群、0.20秒超は房室ブロックを考えます。';
+    } else {
+      rhythmSelect.value = ['crbbb','clbbb','nsr'][Math.floor(Math.random()*3)];
+      cachedEvents = null; updateState(true);
+      const wide = rhythmSelect.value !== 'nsr';
+      question = 'QRS幅について正しいものはどれですか。';
+      correct = wide ? '0.12秒以上に拡大している' : '0.12秒未満で正常である';
+      choices = ['0.12秒未満で正常である','0.12秒以上に拡大している','QRS波が消失している','測定できない'];
+      explain = wide ? 'QRS幅は0.12秒（3小マス）以上で、脚ブロックを示します。V1の形で右脚・左脚を鑑別します。' : 'QRS幅は0.12秒未満で正常です。0.12秒以上は脚ブロックや心室起源を考えます。';
+    }
+    infoTitle.textContent = '？？？（計測問題）';
+    infoDesc.textContent = '';
+    const shuffled = choices.sort(() => Math.random() - 0.5);
+    quizArea.innerHTML = '<p style="font-weight:bold;">' + question + '</p>' +
+      shuffled.map(c => `<button class="btn-secondary" data-m="${c}" style="margin:4px;">${c}</button>`).join('') +
+      '<div id="quizResult" style="margin-top:10px;"></div>';
+    quizArea.querySelectorAll('[data-m]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ok = btn.dataset.m === correct;
+        quizTotal++; if (ok) quizCorrect++;
+        quizScore.textContent = `${quizCorrect} / ${quizTotal} 問正解`;
+        document.getElementById('quizResult').innerHTML =
+          `<p style="font-weight:bold;color:${ok ? '#15803d' : '#b91c1c'};">${ok ? '正解です。' : '不正解。正解は「' + correct + '」です。'}</p>
+           <p class="info-desc"><b>解説：</b>${explain}</p>`;
       });
     });
   });
