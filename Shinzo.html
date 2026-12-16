@@ -252,6 +252,17 @@
     <div id="warningBox" class="warning-box"></div>
   </div>
 
+
+  <div class="panel" id="quizPanel">
+    <div class="info-title">心電図検定対策モード</div>
+    <p class="info-desc">級を選んで「出題する」を押すと、波形名を隠してランダムに出題します。4級＝基礎・モニター中心、3級＝不整脈中心、2級＝虚血・ペースメーカー含む全範囲。答えを選ぶと解説が表示されます。</p>
+    <div class="btn-group" style="margin:10px 0;">
+      <select id="quizLevel"><option value="4">4級（基礎）</option><option value="3" selected>3級（不整脈中心）</option><option value="2">2級（全範囲）</option></select>
+      <button id="btnQuiz" class="btn-primary">出題する</button>
+      <span id="quizScore" style="font-weight:bold;align-self:center;"></span>
+    </div>
+    <div id="quizArea"></div>
+  </div>
   <div class="panel">
     <div class="canvas-wrapper">
       <!--
@@ -1072,6 +1083,47 @@
     link.download = `ECG_12Lead_${safeName}_${hrLabel}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
+  });
+
+
+  // ===== 心電図検定対策モード =====
+  const QUIZ_POOLS = {
+    '4': ['nsr','sb','st','af','pvc','vt','vf','avb1','avb3'],
+    '3': ['nsr','sb','st','af','afl','psvt','pvc','vt','vf','avb1','avb2_w','avb2_m','avb3','crbbb','clbbb'],
+    '2': Object.keys(RHYTHMS)
+  };
+  let quizAnswer = null, quizTotal = 0, quizCorrect = 0;
+  const quizArea = document.getElementById('quizArea');
+  const quizScore = document.getElementById('quizScore');
+  document.getElementById('btnQuiz').addEventListener('click', () => {
+    const level = document.getElementById('quizLevel').value;
+    const pool = QUIZ_POOLS[level];
+    quizAnswer = pool[Math.floor(Math.random() * pool.length)];
+    rhythmSelect.value = quizAnswer;
+    randomSeed = Math.floor(Math.random() * 100000) + 1;
+    cachedEvents = null;
+    updateState(true);
+    infoTitle.textContent = '？？？（答えを選んでください）';
+    infoDesc.textContent = '';
+    // 選択肢5つ
+    const opts = new Set([quizAnswer]);
+    while (opts.size < 5) opts.add(pool[Math.floor(Math.random() * pool.length)]);
+    const shuffled = [...opts].sort(() => Math.random() - 0.5);
+    quizArea.innerHTML = '<p style="font-weight:bold;">この波形の診断はどれですか。</p>' +
+      shuffled.map(k => `<button class="btn-secondary" data-quiz="${k}" style="margin:4px;">${RHYTHMS[k].name.split(' (')[0]}</button>`).join('') +
+      '<div id="quizResult" style="margin-top:10px;"></div>';
+    quizArea.querySelectorAll('[data-quiz]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ok = btn.dataset.quiz === quizAnswer;
+        quizTotal++; if (ok) quizCorrect++;
+        quizScore.textContent = `${quizCorrect} / ${quizTotal} 問正解`;
+        infoTitle.textContent = RHYTHMS[quizAnswer].name;
+        infoDesc.textContent = RHYTHMS[quizAnswer].desc;
+        document.getElementById('quizResult').innerHTML =
+          `<p style="font-weight:bold;color:${ok ? '#15803d' : '#b91c1c'};">${ok ? '正解です。' : '不正解。正解は「' + RHYTHMS[quizAnswer].name.split(' (')[0] + '」です。'}</p>
+           <p class="info-desc">${RHYTHMS[quizAnswer].desc}</p>`;
+      });
+    });
   });
 
   // 初期描画
