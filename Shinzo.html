@@ -1320,9 +1320,21 @@
     hctx.strokeStyle = '#facc15'; hctx.lineWidth = 3;
     hctx.beginPath(); hctx.moveTo(cx, cy + 2); hctx.lineTo(cx - 42, cy + 78);
     hctx.moveTo(cx, cy + 2); hctx.lineTo(cx + 42, cy + 78); hctx.stroke();
-    if (spike) {
-      hctx.fillStyle = '#0ea5e9'; hctx.font = 'bold 15px sans-serif';
-      hctx.fillText('⚡ペーシング', cx + 60, cy - 40);
+    if (currentRhythm === 'pacemaker') {
+      // リード線（静脈→右心房→右室心尖部）
+      hctx.strokeStyle = '#0ea5e9'; hctx.lineWidth = 3;
+      hctx.beginPath();
+      hctx.moveTo(cx - 118, cy - 150);
+      hctx.quadraticCurveTo(cx - 92, cy - 84, cx - 58, cy - 48);
+      hctx.quadraticCurveTo(cx - 30, cy + 30, cx - 16, cy + 128);
+      hctx.stroke();
+      // 右室心尖部の電極先端
+      hctx.beginPath(); hctx.arc(cx - 16, cy + 128, spike ? 10 : 6, 0, Math.PI * 2);
+      hctx.fillStyle = spike ? '#38bdf8' : '#0369a1'; hctx.fill();
+      if (spike) {
+        hctx.fillStyle = '#0369a1'; hctx.font = 'bold 15px sans-serif';
+        hctx.fillText('⚡右室心尖部ペーシング', cx + 24, cy + 132);
+      }
     }
     // ラベル
     hctx.fillStyle = '#334155'; hctx.font = '12px sans-serif';
