@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>標準12誘導 心電図シミュレーター（臨床・教育用）</title>
+<style>
+  :root {
+    --bg-color: #f1f5f9;
+    --card-bg: #ffffff;
+    --primary: #1e40af;
+    --primary-hover: #1e3a8a;
+    --text-main: #0f172a;
+    --text-muted: #475569;
+    --border: #cbd5e1;
+    --warn-bg: #fef3c7;
+    --warn-text: #92400e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-main);
+    margin: 0;
+    padding: 14px;
+    line-height: 1.5;
+  }
+  .container {
+    max-width: 1360px;
+    margin: 0 auto;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+  header h1 {
+    font-size: 1.3rem;
+    margin: 0;
+    color: var(--primary);
+  }
+  .badge-spec {
+    font-size: 0.78rem;
+    background: #dbeafe;
+    color: #1e40af;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-weight: bold;
+  }
+  .panel {
+    background: var(--card-bg);
+    border-radius: 10px;
+    padding: 14px 18px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    margin-bottom: 14px;
+  }
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 14px;
+    align-items: end;
+  }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  label {
+    font-size: 0.84rem;
+    font-weight: bold;
+    color: var(--text-main);
+  }
+  select, input[type="number"] {
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.92rem;
+    background: #fff;
+  }
+  .hr-inputs {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  input[type="range"] {
+    flex: 1;
+    cursor: pointer;
+  }
+  input[type="number"] {
+    width: 74px;
+    text-align: right;
+  }
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  button {
+    padding: 8px 13px;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.88rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-secondary {
+    background: #e2e8f0;
+    color: var(--text-main);
+  }
+  .btn-secondary:hover { background: #cbd5e1; }
+  .warning-box {
+    display: none;
+    margin-top: 10px;
+    padding: 7px 12px;
+    background: var(--warn-bg);
+    color: var(--warn-text);
+    border-left: 4px solid #f59e0b;
+    border-radius: 4px;
+    font-size: 0.84rem;
+    font-weight: bold;
+  }
+  .canvas-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    background: #fff;
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    padding: 6px;
+    text-align: center;
+  }
+  canvas {
+    display: block;
+    margin: 0 auto;
+    max-width: none; /* マス目比率1:1厳守 */
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 8px;
+  }
+  .info-box {
+    margin-top: 12px;
+    padding: 12px 16px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+  }
+  .info-title {
+    font-weight: bold;
+    color: var(--primary);
+    margin-bottom: 4px;
+    font-size: 0.96rem;
+  }
+  .info-desc {
+    font-size: 0.88rem;
+    color: #1e293b;
+    margin: 0;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>標準12誘導 心電図波形シミュレーター</h1>
+    <span class="badge-spec">紙送り: 25mm/s ｜ 感度: 10mm/mV（1小マス = 0.04s / 0.1mV ｜ 1大マス = 0.20s / 0.5mV）</span>
+  </header>
+
+  <div class="panel">
+    <div class="controls-grid">
+      <div class="control-group">
+        <label for="rhythmSelect">疾患・波形パターン（全22種）</label>
+        <select id="rhythmSelect">
+          <optgroup label="基本・洞調律">
+            <option value="nsr" selected>正常洞調律 (NSR)</option>
+            <option value="sb">洞性徐脈 (Sinus Bradycardia)</option>
+            <option value="st">洞性頻脈 (Sinus Tachycardia)</option>
+          </optgroup>
+          <optgroup label="虚血性心疾患（梗塞部位・ミラーイメージ）">
+            <option value="ami_ant">急性前壁中隔心筋梗塞 (V1〜V4 ST上昇)</option>
+            <option value="ami_inf">急性下壁心筋梗塞 (Ⅱ・Ⅲ・aVF ST上昇)</option>
+            <option value="ami_lat">急性側壁心筋梗塞 (Ⅰ・aVL・V5・V6 ST上昇)</option>
+            <option value="angina">狭心症（心内膜下虚血・広範ST低下）</option>
+          </optgroup>
+          <optgroup label="脚ブロック・心室肥大">
+            <option value="crbbb">完全右脚ブロック (CRBBB / V1 rsR'型)</option>
+            <option value="clbbb">完全左脚ブロック (CLBBB / V5-6幅広R波)</option>
+            <option value="lvh">左室肥大（ストレイン型ST-T変化）</option>
+          </optgroup>
+          <optgroup label="上室性不整脈">
+            <option value="af">心房細動 (AF)</option>
+            <option value="afl">心房粗動 (AFL)</option>
+            <option value="psvt">発作性上室頻拍 (PSVT)</option>
+          </optgroup>
+          <optgroup label="心室性不整脈">
+            <option value="pvc">心室期外収縮 (PVC / 単発散発)</option>
+            <option value="vt">心室頻拍 (VT)</option>
+            <option value="vf">心室細動 (Vf)</option>
+          </optgroup>
+          <optgroup label="房室伝導障害">
+            <option value="avb1">Ⅰ度房室ブロック</option>
+            <option value="avb2_w">Ⅱ度房室ブロック (Wenckebach型)</option>
+            <option value="avb2_m">Ⅱ度房室ブロック (Mobitz Ⅱ型)</option>
+            <option value="avb3">Ⅲ度（完全）房室ブロック</option>
+          </optgroup>
+          <optgroup label="電解質異常・デバイス">
+            <option value="hyperk">高カリウム血症（テント状T波）</option>
+            <option value="pacemaker">ペースメーカー調律（右室心尖部ペーシング）</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="hrInput">心拍数 / 脈拍数 (bpm)</label>
+        <div class="hr-inputs">
+          <input type="range" id="hrSlider" min="30" max="220" value="72">
+          <input type="number" id="hrInput" min="30" max="220" value="72">
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label>表示・出力操作</label>
+        <div class="btn-group">
+          <button id="btnRegen" class="btn-secondary" title="AFやPVCのランダム出現を再生成">波形再生成</button>
+          <button id="btnDownload" class="btn-primary">12誘導PNG保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="warningBox" class="warning-box"></div>
+  </div>
+
+  <div class="panel">
+    <div class="canvas-wrapper">
+      <!--
+        グリッド仕様: 1mm(小マス) = 5px, 1大マス(5mm) = 25px
+        総幅: 左余白(較正波) 50px + 10秒(50大マス = 1250px) = 1300px
+        総高: 上部ヘッダ 30px + 4段 × 180px(7.2大マス/段) = 750px
+      -->
+      <canvas id="ecgCanvas" width="1300" height="750"></canvas>
+    </div>
+    <div class="legend">
+      <span>■ 4列×3段構成（各列2.5秒間・同一心拍を縦軸で同時記録）＋ 最下段：Ⅱ誘導リズムストリップ（10秒連続）</span>
+      <span>■ 左端矩形波 ＝ 較正波（1.0mV / 0.20秒）</span>
+    </div>
+
+    <div class="info-box">
+      <div class="info-title" id="infoTitle">正常洞調律 (NSR)</div>
+      <p class="info-desc" id="infoDesc"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('ecgCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const rhythmSelect = document.getElementById('rhythmSelect');
+  const hrSlider = document.getElementById('hrSlider');
+  const hrInput = document.getElementById('hrInput');
+  const warningBox = document.getElementById('warningBox');
+  const infoTitle = document.getElementById('infoTitle');
+  const infoDesc = document.getElementById('infoDesc');
+  const btnRegen = document.getElementById('btnRegen');
+  const btnDownload = document.getElementById('btnDownload');
+
+  // スケール定数（1小マス = 5px, 1大マス = 25px で縦横比 1:1 厳守）
+  const PX_PER_MM = 5;
+  const SEC_PER_MM = 0.04;
+  const PX_PER_SEC = PX_PER_MM / SEC_PER_MM; // 125 px/s
+  const PX_PER_MV = 10 * PX_PER_MM;          // 50 px/mV
+
+  const LEFT_MARGIN = 50;  // 2大マス分の較正波領域
+  const TOP_HEADER = 25;   // 1大マス分の印字ヘッダ領域
+  const ROW_HEIGHT = 175;  // 7大マス/段
+  // 各段の基線Y座標（25pxのグリッド線上に正確に配置）
+  const ROW_BASELINES = [
+    TOP_HEADER + 100, // 1段目 (Ⅰ, aVR, V1, V4) -> y=125
+    TOP_HEADER + 275, // 2段目 (Ⅱ, aVL, V2, V5) -> y=300
+    TOP_HEADER + 450, // 3段目 (Ⅲ, aVF, V3, V6) -> y=475
+    TOP_HEADER + 625  // 4段目 (リズムストリップ Ⅱ誘導) -> y=650
+  ];
+
+  // 12誘導の配置定義（列0: 0〜2.5s, 列1: 2.5〜5.0s, 列2: 5.0〜7.5s, 列3: 7.5〜10.0s）
+  const LEAD_LAYOUT = [
+    // Col 0 (0.0 - 2.5s)
+    { name: 'I',   col: 0, row: 0 },
+    { name: 'II',  col: 0, row: 1 },
+    { name: 'III', col: 0, row: 2 },
+    // Col 1 (2.5 - 5.0s)
+    { name: 'aVR', col: 1, row: 0 },
+    { name: 'aVL', col: 1, row: 1 },
+    { name: 'aVF', col: 1, row: 2 },
+    // Col 2 (5.0 - 7.5s)
+    { name: 'V1',  col: 2, row: 0 },
+    { name: 'V2',  col: 2, row: 1 },
+    { name: 'V3',  col: 2, row: 2 },
+    // Col 3 (7.5 - 10.0s)
+    { name: 'V4',  col: 3, row: 0 },
+    { name: 'V5',  col: 3, row: 1 },
+    { name: 'V6',  col: 3, row: 2 }
+  ];
+
+  // 正常12誘導における各誘導の基本波形パラメータ（心臓ベクトル反映）
+  const BASE_LEAD_PROFILES = {
+    I:   { p:  0.10, q: -0.06, r:  0.85, s: -0.10, t:  0.22 },
+    II:  { p:  0.15, q: -0.08, r:  1.15, s: -0.18, t:  0.30 },
+    III: { p:  0.06, q: -0.08, r:  0.45, s: -0.15, t:  0.10 },
+    aVR: { p: -0.12, q:  0.00, r: -0.95, s:  0.12, t: -0.24 }, // aVRは全陰性
+    aVL: { p:  0.04, q: -0.08, r:  0.55, s: -0.12, t:  0.12 },
+    aVF: { p:  0.11, q: -0.08, r:  0.80, s: -0.16, t:  0.20 },
+    V1:  { p:  0.06, q:  0.00, r:  0.22, s: -0.95, t: -0.08 }, // rSパターン
+    V2:  { p:  0.07, q:  0.00, r:  0.48, s: -1.15, t:  0.25 },
+    V3:  { p:  0.08, q:  0.00, r:  0.85, s: -0.65, t:  0.38 }, // 移行帯付近
+    V4:  { p:  0.09, q: -0.05, r:  1.35, s: -0.32, t:  0.42 },
+    V5:  { p:  0.09, q: -0.08, r:  1.45, s: -0.15, t:  0.35 },
+    V6:  { p:  0.08, q: -0.08, r:  1.20, s: -0.06, t:  0.28 }
+  };
+
+  // 疾患メタデータ
+  const RHYTHMS = {
+    nsr: {
+      name: '正常洞調律 (Normal Sinus Rhythm)',
+      defaultHr: 72, minHr: 60, maxHr: 100, hrFixed: false,
+      desc: 'Ⅰ・Ⅱ・aVFで陽性P波、aVRで陰性P波・陰性QRSを示します。胸部誘導ではV1からV5〜V6にかけてR波が徐々に高くなり（R波増高）、V3〜V4付近に移行帯（R≒S）が位置します。'
+    },
+    sb: {
+      name: '洞性徐脈 (Sinus Bradycardia)',
+      defaultHr: 46, minHr: 30, maxHr: 59, hrFixed: false,
+      desc: '12誘導すべての波形極性やPQ間隔は正常ですが、心拍数が60回/分未満（RR間隔が5大マス以上）に延長しています。'
+    },
+    st: {
+      name: '洞性頻脈 (Sinus Tachycardia)',
+      defaultHr: 122, minHr: 101, maxHr: 180, hrFixed: false,
+      desc: '洞結節由来の規則的な調律で心拍数が100回/分を超えた状態です。各誘導のP波・QRS波の向きは正常です。'
+    },
+    ami_ant: {
+      name: '急性前壁中隔心筋梗塞 (Anterior-Septal STEMI)',
+      defaultHr: 88, minHr: 50, maxHr: 140, hrFixed: false,
+      desc: '左前下行枝（LAD）の閉塞を示唆し、胸部誘導 V1〜V4 で著明なST上昇と異常Q波（QSパターン）を認めます。対側性変化（ミラーイメージ）として下壁誘導（Ⅱ・Ⅲ・aVF）にST低下が出現します。'
+    },
+    ami_inf: {
+      name: '急性下壁心筋梗塞 (Inferior STEMI)',
+      defaultHr: 62, minHr: 40, maxHr: 120, hrFixed: false,
+      desc: '右冠動脈（RCA）などの閉塞を示唆し、下壁誘導（Ⅱ・Ⅲ・aVF）で著明なST上昇と異常Q波を認めます。ミラーイメージとして高位側壁誘導（Ⅰ・aVL）に明瞭なST低下が出現します。'
+    },
+    ami_lat: {
+      name: '急性側壁心筋梗塞 (Lateral STEMI)',
+      defaultHr: 84, minHr: 50, maxHr: 135, hrFixed: false,
+      desc: '左回旋枝（LCX）などの閉塞を示唆し、側壁誘導（Ⅰ・aVL・V5・V6）でST上昇と異常Q波を認めます。ミラーイメージとしてⅢ・aVF（およびV1〜V2）でST低下がみられます。'
+    },
+    angina: {
+      name: '狭心症（心内膜下虚血・広範ST低下）',
+      defaultHr: 96, minHr: 55, maxHr: 145, hrFixed: false,
+      desc: '冠血流不全による心内膜下虚血により、Ⅰ・Ⅱ・aVFおよびV3〜V6の広範な誘導で水平型〜下降型のST低下を認めます（aVRでは鏡像的に軽度ST上昇）。異常Q波は伴いません。'
+    },
+    crbbb: {
+      name: '完全右脚ブロック (Complete RBBB)',
+      defaultHr: 70, minHr: 50, maxHr: 110, hrFixed: false,
+      desc: '右脚の伝導途絶により右室の興奮が遅れ、QRS幅が0.12秒（3小マス）以上に拡大します。V1・V2で特徴的なM字型（rsR\'パターン）、Ⅰ・aVL・V5・V6で幅の広いスラー状S波を認めます。'
+    },
+    clbbb: {
+      name: '完全左脚ブロック (Complete LBBB)',
+      defaultHr: 68, minHr: 50, maxHr: 110, hrFixed: false,
+      desc: '左脚の伝導途絶によりQRS幅が0.12秒以上に拡大します。V1・V2で深く幅広いQS波（またはrS波）、Ⅰ・aVL・V5・V6でノッチ（切痕）を伴う幅広い単相性R波と二次性ST-T変化を示します。'
+    },
+    lvh: {
+      name: '左室肥大（ストレイン型ST-T変化）',
+      defaultHr: 70, minHr: 50, maxHr: 110, hrFixed: false,
+      desc: '左室心筋の肥大により、V5・V6の高いR波とV1・V2の深いS波（SV1 + RV5 ≧ 3.5mV）を認めます。圧負荷（ストレイン）に伴いⅠ・aVL・V5・V6で非対称性のST低下と陰性T波を伴います。'
+    },
+    af: {
+      name: '心房細動 (Atrial Fibrillation: AF)',
+      defaultHr: 108, minHr: 50, maxHr: 180, hrFixed: false,
+      desc: '全誘導でP波が消失し、基線の不規則な細動波（f波：特にV1とⅡ誘導で明瞭）と、完全に不整なRR間隔（絶対性不整脈）を認めます。'
+    },
+    afl: {
+      name: '心房粗動 (Atrial Flutter: AFL)',
+      defaultHr: 75, minHr: 50, maxHr: 150, hrFixed: false,
+      desc: 'Ⅱ・Ⅲ・aVFで典型的なノコギリ歯状の粗動波（F波：約300回/分）が連続します。V1では陽性の規則的な心房波として観察されます。'
+    },
+    psvt: {
+      name: '発作性上室頻拍 (PSVT)',
+      defaultHr: 175, minHr: 150, maxHr: 220, hrFixed: false,
+      desc: '150〜220回/分の極めて規則正しい狭QRS頻拍です。12誘導すべてでQRS幅は狭く、P波はT波に重なり判別困難です。'
+    },
+    pvc: {
+      name: '心室期外収縮 (PVC)',
+      defaultHr: 72, minHr: 50, maxHr: 120, hrFixed: false,
+      desc: '洞調律の途中で予定より早く、全誘導同時に先行P波のない幅広変形QRS波が出現します。上段の2.5秒区画と下段のⅡ誘導リズムストリップで同一心拍の出現タイミングが一致します。'
+    },
+    vt: {
+      name: '心室頻拍 (Ventricular Tachycardia: VT)',
+      defaultHr: 165, minHr: 120, maxHr: 220, hrFixed: false,
+      desc: '幅広QRS波が連続する致死性不整脈です。胸部誘導（V1〜V6）全体が同方向（すべて陽性またはすべて陰性）を向く「concordance（極性一致）」が特徴の一つです。'
+    },
+    vf: {
+      name: '心室細動 (Ventricular Fibrillation: Vf)',
+      defaultHr: 220, minHr: 220, maxHr: 220, hrFixed: true,
+      desc: '全誘導でP波・QRS波・T波が完全に消失し、振幅も周期も不規則なうねりのみとなります。直ちに心肺蘇生と除細動が必要です。'
+    },
+    avb1: {
+      name: 'Ⅰ度房室ブロック (1st Degree AV Block)',
+      defaultHr: 66, minHr: 45, maxHr: 100, hrFixed: false,
+      desc: '全誘導でPQ間隔が0.20秒（1大マス＝5小マス）を超えて延長していますが、すべてのP波にQRS波が追従しています。'
+    },
+    avb2_w: {
+      name: 'Ⅱ度房室ブロック (Wenckebach型)',
+      defaultHr: 58, minHr: 40, maxHr: 90, hrFixed: false,
+      desc: '拍動ごとにPQ間隔が徐々に延長し、QRS波が1拍脱落します。最下段のⅡ誘導連続記録でPQ延長と脱落の周期が明瞭に確認できます。'
+    },
+    avb2_m: {
+      name: 'Ⅱ度房室ブロック (Mobitz Ⅱ型)',
+      defaultHr: 52, minHr: 35, maxHr: 85, hrFixed: false,
+      desc: 'PQ間隔が一定のまま、突然P波のあとのQRS波が脱落します。下段リズムストリップで脱落前後のPQ間隔が変化していないことを確認できます。'
+    },
+    avb3: {
+      name: 'Ⅲ度（完全）房室ブロック (Complete AV Block)',
+      defaultHr: 38, minHr: 30, maxHr: 50, hrFixed: false,
+      desc: '心房興奮（P波：約82bpm）と心室補充調律（幅広QRS：設定HR）が完全に独立して出現します。P波とQRS波の重なり方が拍ごとに変化（房室解離）します。'
+    },
+    hyperk: {
+      name: '高カリウム血症 (Hyperkalemia)',
+      defaultHr: 64, minHr: 40, maxHr: 110, hrFixed: false,
+      desc: '胸部誘導（特にV2〜V5）および肢誘導で、左右対称で基底が狭く尖った背の高い「テント状T波」が出現します。P波は平低化し、QRS幅もやや拡大します。'
+    },
+    pacemaker: {
+      name: 'ペースメーカー調律（右室心尖部ペーシング）',
+      defaultHr: 60, minHr: 50, maxHr: 100, hrFixed: false,
+      desc: '全誘導同時に鋭い縦線状のペーシングスパイクが出現します。右室心尖部からのペーシングでは左室への興奮伝播が遅れるため、左脚ブロック様の波形（V1〜V3で陰性QRS、Ⅰ・V5〜V6で陽性幅広R波）を示します。'
+    }
+  };
+
+  let currentRhythm = 'nsr';
+  let currentHr = 72;
+  let randomSeed = 1;
+  let cachedEvents = null;
+  let cachedConfigKey = '';
+
+  function mulberry32(a) {
+    return function() {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function gauss(t, center, width, amp) {
+    const z = (t - center) / width;
+    return amp * Math.exp(-0.5 * z * z);
+  }
+
+  // 誘導ごとの疾患修正プロファイルを取得
+  function getLeadParams(leadName, baseOptions) {
+    const base = BASE_LEAD_PROFILES[leadName];
+    let pAmp = base.p;
+    let qAmp = base.q;
+    let rAmp = base.r;
+    let sAmp = base.s;
+    let tAmp = base.t;
+    let stOffset = 0.0;
+    let tWidth = 0.062;
+    let qrsWidthScale = 1.0;
+    let morph = 'normal'; // 'normal' | 'crbbb' | 'clbbb'
+
+    if (baseOptions.pAmpZero) pAmp = 0;
+    if (baseOptions.pScale !== undefined) pAmp *= baseOptions.pScale;
+
+    switch (currentRhythm) {
+      case 'ami_ant':
+        // V1-V4: 異常Q波 + 著明ST上昇, II/III/aVF: ミラーイメージST低下
+        if (['V1', 'V2', 'V3', 'V4'].includes(leadName)) {
+          qAmp = -0.55; rAmp = (leadName === 'V4') ? 0.55 : 0.15; sAmp = 0;
+          stOffset = (leadName === 'V2' || leadName === 'V3') ? 0.45 : 0.32;
+          tAmp = 0.48;
+        } else if (['II', 'III', 'aVF'].includes(leadName)) {
+          stOffset = -0.18; tAmp = -0.08;
+        }
+        break;
+
+      case 'ami_inf':
+        // II/III/aVF: 異常Q波 + ST上昇, I/aVL (V1-V2): ミラーイメージST低下
+        if (['II', 'III', 'aVF'].includes(leadName)) {
+          qAmp = -0.42; rAmp *= 0.75; sAmp = 0;
+          stOffset = (leadName === 'III') ? 0.38 : 0.32;
+          tAmp = 0.40;
+        } else if (['I', 'aVL'].includes(leadName)) {
+          stOffset = -0.22; tAmp = -0.12;
+        } else if (['V1', 'V2'].includes(leadName)) {
+          stOffset = -0.12;
+        }
+        break;
+
+      case 'ami_lat':
+        // I/aVL/V5/V6: 異常Q波 + ST上昇, III/aVF: ミラーイメージST低下
+        if (['I', 'aVL', 'V5', 'V6'].includes(leadName)) {
+          qAmp = -0.38; rAmp *= 0.8; sAmp = 0;
+          stOffset = 0.30; tAmp = 0.36;
+        } else if (['III', 'aVF'].includes(leadName)) {
+          stOffset = -0.20; tAmp = -0.10;
+        }
+        break;
+
+      case 'angina':
+        // 広範ST低下（I, II, aVF, V3-V6）、aVR軽度ST上昇
+        if (['I', 'II', 'aVF', 'V3', 'V4', 'V5', 'V6'].includes(leadName)) {
+          stOffset = -0.22; tAmp *= 0.4;
+        } else if (leadName === 'aVR') {
+          stOffset = 0.12;
+        }
+        break;
+
+      case 'crbbb':
+        morph = 'crbbb';
+        break;
+
+      case 'clbbb':
+        morph = 'clbbb';
+        break;
+
+      case 'lvh':
+        // 高電位 + ストレイン型ST低下・陰性T波 (I, aVL, V5, V6)
+        if (['V5', 'V6'].includes(leadName)) {
+          rAmp = 2.45; sAmp = -0.10;
+          stOffset = -0.16; tAmp = -0.32;
+        } else if (['V1', 'V2'].includes(leadName)) {
+          rAmp = 0.15; sAmp = -1.85;
+          stOffset = 0.10; tAmp = 0.32;
+        } else if (['I', 'aVL'].includes(leadName)) {
+          rAmp = 1.35; stOffset = -0.12; tAmp = -0.22;
+        }
+        break;
+
+      case 'hyperk':
+        pAmp *= 0.45;
+        qrsWidthScale = 1.25;
+        tWidth = 0.034; // 狭く鋭いテント状T波
+        if (['V2', 'V3', 'V4', 'V5'].includes(leadName)) {
+          tAmp = 1.05;
+        } else if (leadName === 'aVR') {
+          tAmp = -0.65;
+        } else {
+          tAmp = Math.sign(tAmp || 1) * 0.72;
+        }
+        break;
+    }
+
+    return { pAmp, qAmp, rAmp, sAmp, tAmp, stOffset, tWidth, qrsWidthScale, morph };
+  }
+
+  // 通常・梗塞・肥大・高K血症の1心拍評価
+  function evalLeadBeat(t, leadName, beatParams) {
+    const lp = getLeadParams(leadName, beatParams);
+    const pqInterval = beatParams.pqInterval || 0.16;
+    const qtScale = beatParams.qtScale || 1.0;
+    const tCenter = 0.27 * qtScale;
+
+    let v = 0;
+
+    // P波
+    if (lp.pAmp !== 0) {
+      v += gauss(t, -pqInterval, 0.024, lp.pAmp);
+    }
+
+    // 脚ブロック専用QRS-T描画
+    if (lp.morph === 'crbbb') {
+      // QRS幅 ~0.14s
+      if (['V1', 'V2'].includes(leadName)) {
+        // M字型 rsR' パターン ＋ 二次性陰性T波
+        v += gauss(t, -0.035, 0.011, 0.32);  // r
+        v += gauss(t, -0.005, 0.011, -0.28); // s
+        v += gauss(t,  0.035, 0.016, 0.95);  // R'
+        v += gauss(t, tCenter, 0.065, -0.28);
+      } else if (['I', 'aVL', 'V5', 'V6'].includes(leadName)) {
+        // 鋭いR波 ＋ 幅広いスラー状S波
+        v += gauss(t, -0.025, 0.012, lp.rAmp);
+        v += gauss(t,  0.032, 0.024, -0.48);
+        v += gauss(t, tCenter, 0.065, lp.tAmp);
+      } else if (leadName === 'aVR') {
+        v += gauss(t, -0.020, 0.014, -0.75);
+        v += gauss(t,  0.035, 0.022, 0.42);
+        v += gauss(t, tCenter, 0.065, -0.20);
+      } else {
+        v += gauss(t, -0.020, 0.014, lp.rAmp * 0.9);
+        v += gauss(t,  0.032, 0.022, -0.35);
+        v += gauss(t, tCenter, 0.065, lp.tAmp);
+      }
+      return v;
+    }
+
+    if (lp.morph === 'clbbb') {
+      // QRS幅 ~0.15s
+      if (['V1', 'V2', 'V3'].includes(leadName)) {
+        // 深く幅広いQS波 ＋ 上向きST-T
+        v += gauss(t, -0.010, 0.022, -1.35);
+        v += gauss(t,  0.028, 0.024, -1.15);
+        v += gauss(t, tCenter, 0.070, 0.36);
+      } else if (['I', 'aVL', 'V5', 'V6'].includes(leadName)) {
+        // ノッチを伴う幅広い単相性R波 ＋ 陰性ST-T
+        v += gauss(t, -0.022, 0.020, lp.rAmp * 0.95);
+        v += gauss(t,  0.026, 0.022, lp.rAmp * 1.05);
+        v += gauss(t, tCenter, 0.070, -0.34);
+      } else if (leadName === 'aVR') {
+        v += gauss(t,  0.000, 0.032, -0.95);
+        v += gauss(t, tCenter, 0.070, 0.25);
+      } else {
+        v += gauss(t,  0.000, 0.032, lp.rAmp * 0.85);
+        v += gauss(t, tCenter, 0.070, -0.20);
+      }
+      return v;
+    }
+
+    // 標準QRS
+    const w = lp.qrsWidthScale;
+    v += gauss(t, -0.026 * w, 0.009 * w, lp.qAmp);
+    v += gauss(t,  0.000,     0.010 * w, lp.rAmp);
+    v += gauss(t,  0.024 * w, 0.009 * w, lp.sAmp);
+
+    // ST上昇 / 低下
+    if (lp.stOffset !== 0) {
+      const stRise = 1 / (1 + Math.exp(-(t - 0.032) / 0.011));
+      const stFall = 1 / (1 + Math.exp((t - (tCenter + 0.06)) / 0.025));
+      v += lp.stOffset * stRise * stFall;
+    }
+
+    // T波
+    const tw = t < tCenter ? lp.tWidth * 1.08 : lp.tWidth * 0.86;
+    v += gauss(t, tCenter, tw, lp.tAmp);
+
+    return v;
+  }
+
+  // 幅広QRS（PVC / VT / AVB3補充調律 / 右室心尖部ペースメーカー）の12誘導評価
+  function evalWideLeadBeat(t, leadName, mode) {
+    let v = 0;
+
+    if (mode === 'pacemaker') {
+      // 全誘導同時ペーシングスパイク
+      const spikePol = (leadName === 'aVR') ? -1 : 1;
+      if (t >= -0.068 && t < -0.062) return 0.90 * spikePol;
+      if (t >= -0.062 && t < -0.056) return -0.32 * spikePol;
+
+      // 右室心尖部ペーシング＝左脚ブロック様＋左軸偏位ベクトル
+      if (['V1', 'V2', 'V3', 'V4', 'III', 'aVF'].includes(leadName)) {
+        v += gauss(t, 0.005, 0.034, -1.15);
+        v += gauss(t, 0.250, 0.075, 0.30);
+      } else if (leadName === 'II') {
+        v += gauss(t, -0.015, 0.018, 0.25);
+        v += gauss(t,  0.025, 0.028, -0.85);
+        v += gauss(t,  0.250, 0.075, 0.25);
+      } else {
+        // I, aVL, V5, V6
+        v += gauss(t, 0.005, 0.034, 1.15);
+        v += gauss(t, 0.250, 0.075, -0.32);
+      }
+      return v;
+    }
+
+    if (mode === 'vt') {
+      // 胸部誘導 Concordance（V1〜V6すべて同方向陽性）
+      if (['V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'II', 'aVF'].includes(leadName)) {
+        v += gauss(t, -0.015, 0.024, 1.35);
+        v += gauss(t,  0.035, 0.024, -0.45);
+        v += gauss(t,  0.220, 0.070, -0.40);
+      } else {
+        v += gauss(t, 0.000, 0.032, -1.15);
+        v += gauss(t, 0.220, 0.070, 0.35);
+      }
+      return v;
+    }
+
+    // PVC / AVB3（左脚ブロック型起源想定：V1で陰性、I/II/V5/V6で陽性）
+    if (['V1', 'V2', 'aVR'].includes(leadName)) {
+      v += gauss(t, 0.005, 0.032, -1.25);
+      v += gauss(t, 0.240, 0.072, 0.35);
+    } else {
+      v += gauss(t, -0.018, 0.022, 1.25);
+      v += gauss(t,  0.035, 0.024, -0.55);
+      v += gauss(t,  0.240, 0.072, -0.35);
+    }
+    return v;
+  }
+
+  // 10秒間のイベントタイムライン構築（全12誘導＋下段リズムストリップで共有）
+  function buildEventTimeline() {
+    const key = `${currentRhythm}_${currentHr}_${randomSeed}`;
+    if (cachedConfigKey === key && cachedEvents) return cachedEvents;
+
+    const rand = mulberry32(randomSeed);
+    const rrBase = 60 / currentHr;
+    const maxTime = 11.0;
+    const events = { qrsList: [], pList: [] };
+    const qtScale = Math.max(0.72, Math.min(1.12, Math.sqrt(rrBase)));
+
+    if (currentRhythm === 'psvt') {
+      for (let t = 0.25; t < maxTime; t += rrBase) {
+        events.qrsList.push({ time: t, kind: 'normal', params: { pAmpZero: true, qtScale: 0.72 } });
+      }
+    } else if (currentRhythm === 'af') {
+      let t = 0.35;
+      while (t < maxTime) {
+        events.qrsList.push({ time: t, kind: 'normal', params: { pAmpZero: true, qtScale: 0.88 } });
+        t += Math.max(0.32, rrBase * (0.55 + rand() * 0.95));
+      }
+    } else if (currentRhythm === 'afl') {
+      for (let t = 0.35; t < maxTime; t += rrBase) {
+        events.qrsList.push({ time: t, kind: 'normal', params: { pAmpZero: true, qtScale } });
+      }
+    } else if (currentRhythm === 'pvc') {
+      let t = 0.35;
+      let count = 0;
+      while (t < maxTime) {
+        count++;
+        if (count % 4 === 3) {
+          events.qrsList.push({ time: t - rrBase * 0.38, kind: 'wide', wideMode: 'pvc' });
+          t += rrBase;
+        } else {
+          events.qrsList.push({ time: t, kind: 'normal', params: { qtScale } });
+          t += rrBase;
+        }
+      }
+    } else if (currentRhythm === 'vt') {
+      for (let t = 0.25; t < maxTime; t += rrBase) {
+        events.qrsList.push({ time: t, kind: 'wide', wideMode: 'vt' });
+      }
+    } else if (currentRhythm === 'avb1') {
+      for (let t = 0.45; t < maxTime; t += rrBase) {
+        events.qrsList.push({ time: t, kind: 'normal', params: { pqInterval: 0.28, qtScale } });
+      }
+    } else if (currentRhythm === 'avb2_w') {
+      const pInterval = rrBase * 0.78;
+      let pTime = 0.25;
+      let cycle = 0;
+      const pqSteps = [0.16, 0.24, 0.32];
+      while (pTime < maxTime) {
+        const step = cycle % 4;
+        if (step < 3) {
+          const pq = pqSteps[step];
+          events.qrsList.push({ time: pTime + pq, kind: 'normal', params: { pqInterval: pq, qtScale: 0.9 } });
+        } else {
+          events.pList.push({ time: pTime });
+        }
+        pTime += pInterval;
+        cycle++;
+      }
+    } else if (currentRhythm === 'avb2_m') {
+      const pInterval = rrBase * 0.68;
+      let pTime = 0.25;
+      let cycle = 0;
+      while (pTime < maxTime) {
+        if (cycle % 3 !== 2) {
+          events.qrsList.push({ time: pTime + 0.16, kind: 'normal', params: { pqInterval: 0.16, qtScale: 0.9 } });
+        } else {
+          events.pList.push({ time: pTime });
+        }
+        pTime += pInterval;
+        cycle++;
+      }
+    } else if (currentRhythm === 'avb3') {
+      const ppInterval = 60 / 82;
+      for (let pt = 0.20; pt < maxTime; pt += ppInterval) {
+        events.pList.push({ time: pt });
+      }
+      for (let qt = 0.55; qt < maxTime; qt += rrBase) {
+        events.qrsList.push({ time: qt, kind: 'wide', wideMode: 'avb3' });
+      }
+    } else if (currentRhythm === 'pacemaker') {
+      for (let t = 0.35; t < maxTime; t += rrBase) {
+        events.qrsList.push({ time: t, kind: 'wide', wideMode: 'pacemaker' });
+      }
+    } else {
+      // nsr, sb, st, ami_ant, ami_inf, ami_lat, angina, crbbb, clbbb, lvh, hyperk
+      for (let t = 0.35; t < maxTime; t += rrBase) {
+        events.qrsList.push({ time: t, kind: 'normal', params: { qtScale } });
+      }
+    }
+
+    cachedEvents = events;
+    cachedConfigKey = key;
+    return events;
+  }
+
+  // 指定時刻 t と誘導名 leadName の電位(mV)を返す
+  function getLeadVoltageAt(t, leadName) {
+    if (currentRhythm === 'vf') {
+      const phaseShift = leadName.charCodeAt(0) * 0.3;
+      const v1 = 0.30 * Math.sin(2 * Math.PI * 4.3 * t + phaseShift);
+      const v2 = 0.22 * Math.sin(2 * Math.PI * 6.7 * t + 1.8);
+      const v3 = 0.15 * Math.sin(2 * Math.PI * 9.1 * t + 2.7);
+      const env = 0.65 + 0.35 * Math.sin(2 * Math.PI * 0.7 * t);
+      return (v1 + v2 + v3) * env;
+    }
+
+    let v = 0;
+
+    // 基線揺れ (AF / AFL)
+    if (currentRhythm === 'af') {
+      const ampScale = (leadName === 'V1' || leadName === 'II') ? 1.3 : 0.8;
+      v += ampScale * (
+        0.04 * Math.sin(2 * Math.PI * 6.8 * t) +
+        0.03 * Math.sin(2 * Math.PI * 9.4 * t + 1.2) +
+        0.02 * Math.cos(2 * Math.PI * 12.1 * t + 2.4)
+      );
+    } else if (currentRhythm === 'afl') {
+      const phase = (t * 5.0) % 1;
+      const saw = phase < 0.25 ? -0.17 * (phase / 0.25) : -0.17 * (1 - (phase - 0.25) / 0.75);
+      if (['II', 'III', 'aVF'].includes(leadName)) {
+        v += saw + 0.05;
+      } else if (leadName === 'V1') {
+        v += -saw * 0.7 - 0.03;
+      } else {
+        v += saw * 0.3;
+      }
+    }
+
+    const events = buildEventTimeline();
+    const pBaseAmp = BASE_LEAD_PROFILES[leadName].p;
+
+    // 独立P波（脱落拍・AVB3）
+    for (let i = 0; i < events.pList.length; i++) {
+      const dt = t - events.pList[i].time;
+      if (dt > -0.12 && dt < 0.12) {
+        v += gauss(dt, 0, 0.024, pBaseAmp);
+      }
+    }
+
+    // QRS-T
+    for (let i = 0; i < events.qrsList.length; i++) {
+      const ev = events.qrsList[i];
+      const dt = t - ev.time;
+      if (dt > -0.45 && dt < 0.65) {
+        if (ev.kind === 'normal') {
+          v += evalLeadBeat(dt, leadName, ev.params);
+        } else {
+          v += evalWideLeadBeat(dt, leadName, ev.wideMode);
+        }
+      }
+    }
+
+    return v;
+  }
+
+  // 記録紙グリッド描画
+  function drawGrid() {
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.fillStyle = '#fff9f9';
+    ctx.fillRect(0, 0, w, h);
+
+    // 1mm (5px) 細線
+    ctx.beginPath();
+    ctx.strokeStyle = '#f8d7da';
+    ctx.lineWidth = 0.7;
+    for (let x = 0; x <= w; x += PX_PER_MM) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, h);
+    }
+    for (let y = 0; y <= h; y += PX_PER_MM) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(w, y + 0.5);
+    }
+    ctx.stroke();
+
+    // 5mm (25px) 太線
+    ctx.beginPath();
+    ctx.strokeStyle = '#e5989b';
+    ctx.lineWidth = 1.2;
+    for (let x = 0; x <= w; x += PX_PER_MM * 5) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, h);
+    }
+    for (let y = 0; y <= h; y += PX_PER_MM * 5) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(w, y + 0.5);
+    }
+    ctx.stroke();
+  }
+
+  // 左端4段分の較正波(1.0mV)と上部ヘッダ情報描画
+  function drawHeadersAndCalibrations() {
+    ctx.save();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+
+    // 4段それぞれの左端に 1.0mV (50px高 × 25px幅) の較正波を描画
+    ROW_BASELINES.forEach((baseY) => {
+      ctx.beginPath();
+      ctx.moveTo(0, baseY);
+      ctx.lineTo(10, baseY);
+      ctx.lineTo(10, baseY - PX_PER_MV);
+      ctx.lineTo(35, baseY - PX_PER_MV);
+      ctx.lineTo(35, baseY);
+      ctx.lineTo(LEFT_MARGIN, baseY);
+      ctx.stroke();
+    });
+
+    // 誘導切替の縦セパレータ線（2.5秒 = 312.5px ごとに微細な区切りマーカー）
+    const colWidthPx = 2.5 * PX_PER_SEC; // 312.5px
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.0;
+    for (let c = 1; c <= 3; c++) {
+      const sepX = LEFT_MARGIN + c * colWidthPx;
+      for (let r = 0; r < 3; r++) {
+        const y = ROW_BASELINES[r];
+        ctx.beginPath();
+        ctx.moveTo(sepX, y - 14);
+        ctx.lineTo(sepX, y + 14);
+        ctx.stroke();
+      }
+    }
+
+    // 上部ヘッダテキスト
+    const meta = RHYTHMS[currentRhythm];
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(`【標準12誘導】 ${meta.name}`, 12, 18);
+
+    ctx.font = 'bold 12px monospace';
+    const hrStr = currentRhythm === 'vf' ? '---' : currentHr;
+    ctx.fillText(`HR: ${hrStr} bpm   |   25mm/s   10mm/mV`, canvas.width - 280, 18);
+    ctx.restore();
+  }
+
+  // 12誘導＋リズムストリップの波形描画
+  function render() {
+    drawGrid();
+    drawHeadersAndCalibrations();
+
+    const colDurationSec = 2.5;
+    const colWidthPx = colDurationSec * PX_PER_SEC; // 312.5px
+
+    ctx.save();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.75;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // 1) 上3段（各2.5秒 × 4列 = 12誘導）
+    LEAD_LAYOUT.forEach((item) => {
+      const startSec = item.col * colDurationSec;
+      const startX = LEFT_MARGIN + item.col * colWidthPx;
+      const baseY = ROW_BASELINES[item.row];
+
+      // 誘導ラベル印字
+      ctx.fillStyle = '#1e3a8a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(item.name, startX + 8, baseY - 62);
+
+      // 波形トレース
+      ctx.beginPath();
+      const steps = Math.floor(colWidthPx);
+      for (let px = 0; px <= steps; px++) {
+        const t = startSec + (px / PX_PER_SEC);
+        const mv = getLeadVoltageAt(t, item.name);
+        const x = startX + px;
+        const y = baseY - (mv * PX_PER_MV);
+        if (px === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    });
+
+    // 2) 最下段：Ⅱ誘導リズムストリップ（0.0 〜 10.0秒連続）
+    const stripBaseY = ROW_BASELINES[3];
+    const totalDrawPx = 10.0 * PX_PER_SEC; // 1250px
+
+    ctx.fillStyle = '#1e3a8a';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('II (Rhythm Strip 10s)', LEFT_MARGIN + 8, stripBaseY - 62);
+
+    ctx.beginPath();
+    for (let px = 0; px <= totalDrawPx; px++) {
+      const t = px / PX_PER_SEC;
+      const mv = getLeadVoltageAt(t, 'II');
+      const x = LEFT_MARGIN + px;
+      const y = stripBaseY - (mv * PX_PER_MV);
+      if (px === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function updateState(resetHr = false) {
+    currentRhythm = rhythmSelect.value;
+    const meta = RHYTHMS[currentRhythm];
+
+    if (resetHr) {
+      currentHr = meta.defaultHr;
+      hrSlider.value = currentHr;
+      hrInput.value = currentHr;
+    }
+
+    hrSlider.disabled = meta.hrFixed;
+    hrInput.disabled = meta.hrFixed;
+
+    if (!meta.hrFixed && (currentHr < meta.minHr || currentHr > meta.maxHr)) {
+      warningBox.style.display = 'block';
+      warningBox.textContent = `注意：「${meta.name}」の一般的な心拍数範囲は ${meta.minHr}〜${meta.maxHr} bpm です（現在 ${currentHr} bpm に設定中）。`;
+    } else {
+      warningBox.style.display = 'none';
+    }
+
+    infoTitle.textContent = meta.name;
+    infoDesc.textContent = meta.desc;
+    render();
+  }
+
+  rhythmSelect.addEventListener('change', () => updateState(true));
+
+  hrSlider.addEventListener('input', (e) => {
+    currentHr = Number(e.target.value);
+    hrInput.value = currentHr;
+    updateState(false);
+  });
+
+  hrInput.addEventListener('change', (e) => {
+    let val = Number(e.target.value);
+    if (isNaN(val)) val = 72;
+    val = Math.max(30, Math.min(220, val));
+    currentHr = val;
+    hrSlider.value = val;
+    hrInput.value = val;
+    updateState(false);
+  });
+
+  btnRegen.addEventListener('click', () => {
+    randomSeed = Math.floor(Math.random() * 100000) + 1;
+    cachedEvents = null;
+    render();
+  });
+
+  btnDownload.addEventListener('click', () => {
+    const link = document.createElement('a');
+    const safeName = currentRhythm.toUpperCase();
+    const hrLabel = currentRhythm === 'vf' ? 'VF' : `${currentHr}bpm`;
+    link.download = `ECG_12Lead_${safeName}_${hrLabel}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+
+  // 初期描画
+  updateState(true);
+})();
+</script>
+</body>
+</html>
