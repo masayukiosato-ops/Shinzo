@@ -1163,6 +1163,7 @@
     const pool = QUIZ_POOLS[level];
     quizAnswer = pool[Math.floor(Math.random() * pool.length)];
     hideAnswer = true;
+    rhythmSelect.style.visibility = 'hidden'; hrSlider.style.visibility = 'hidden'; hrInput.style.visibility = 'hidden';
     rhythmSelect.value = quizAnswer;
     randomSeed = Math.floor(Math.random() * 100000) + 1;
     cachedEvents = null;
@@ -1178,7 +1179,7 @@
       '<div id="quizResult" style="margin-top:10px;"></div>';
     quizArea.querySelectorAll('[data-quiz]').forEach(btn => {
       btn.addEventListener('click', () => {
-        hideAnswer = false; render();
+        hideAnswer = false; rhythmSelect.style.visibility = ''; hrSlider.style.visibility = ''; hrInput.style.visibility = ''; render();
         const ok = btn.dataset.quiz === quizAnswer;
         quizTotal++; if (ok) quizCorrect++;
         quizScore.textContent = `${quizCorrect} / ${quizTotal} 問正解`;
@@ -1193,6 +1194,7 @@
 
   document.getElementById('btnMeasure').addEventListener('click', () => {
     hideAnswer = true;
+    rhythmSelect.style.visibility = 'hidden'; hrSlider.style.visibility = 'hidden'; hrInput.style.visibility = 'hidden';
     const kinds = ['hr','pq','qrs'];
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
     let question, correct, choices, explain;
@@ -1230,7 +1232,7 @@
       '<div id="quizResult" style="margin-top:10px;"></div>';
     quizArea.querySelectorAll('[data-m]').forEach(btn => {
       btn.addEventListener('click', () => {
-        hideAnswer = false; render();
+        hideAnswer = false; rhythmSelect.style.visibility = ''; hrSlider.style.visibility = ''; hrInput.style.visibility = ''; render();
         const ok = btn.dataset.m === correct;
         quizTotal++; if (ok) quizCorrect++;
         quizScore.textContent = `${quizCorrect} / ${quizTotal} 問正解`;
