@@ -168,6 +168,16 @@
     color: #1e293b;
     margin: 0;
   }
+  @media print {
+    body { background:#fff; padding:0; }
+    .panel:first-of-type, button { display:none; }
+    .canvas-wrapper { overflow:visible; border:none; }
+  }
+  @media (max-width: 640px) {
+    header h1 { font-size:1.05rem; }
+    .badge-spec { font-size:0.7rem; }
+    .panel { padding:10px 12px; }
+  }
 </style>
 </head>
 <body>
@@ -259,6 +269,15 @@
     <div class="info-box">
       <div class="info-title" id="infoTitle">正常洞調律 (NSR)</div>
       <p class="info-desc" id="infoDesc"></p>
+    </div>
+    <div class="info-box">
+      <div class="info-title">判読の順番（学生向けチェック）</div>
+      <p class="info-desc">1. 心拍数とRR間隔の規則性　2. P波の有無と形（Ⅰ・Ⅱ・aVFで陽性、aVRで陰性か）　3. PQ間隔（正常0.12〜0.20秒）　4. QRS幅（正常0.12秒未満）と形　5. ST部分の上昇・低下　6. T波の形と向き　7. QT間隔（心拍数で補正したQTcで評価）<br>
+      正常値の目安：心拍数60〜100回/分、PQ間隔0.12〜0.20秒（3〜5小マス）、QRS幅0.12秒未満（3小マス未満）。1小マス＝0.04秒、1大マス＝0.20秒です。</p>
+    </div>
+    <div class="info-box" style="background:#fff7ed;border-color:#fed7aa;">
+      <div class="info-title" style="color:#9a3412;">ご注意</div>
+      <p class="info-desc">本シミュレーターは教育用の模式波形です。実際の患者さんの心電図は、体格・電極位置・基礎疾患などで大きく異なります。臨床判断には使用せず、実際の記録と医師の指示を優先してください。胸痛・呼吸困難・意識障害などの症状がある場合は、波形の判読より救急対応を優先してください。</p>
     </div>
   </div>
 </div>
@@ -390,7 +409,7 @@
     afl: {
       name: '心房粗動 (Atrial Flutter: AFL)',
       defaultHr: 75, minHr: 50, maxHr: 150, hrFixed: false,
-      desc: 'Ⅱ・Ⅲ・aVFで典型的なノコギリ歯状の粗動波（F波：約300回/分）が連続します。V1では陽性の規則的な心房波として観察されます。'
+      desc: '心房興奮は約300回/分で、房室伝導比（2:1、4:1など）によって心室拍数が決まります。Ⅱ・Ⅲ・aVFで典型的なノコギリ歯状の粗動波（F波）が連続します。V1では陽性の規則的な心房波として観察されます。'
     },
     psvt: {
       name: '発作性上室頻拍 (PSVT)',
@@ -1016,7 +1035,8 @@
       warningBox.style.display = 'none';
     }
 
-    infoTitle.textContent = meta.name;
+    const urgent = ['vt','vf','avb3','ami_ant','ami_inf','ami_lat'].includes(currentRhythm);
+    infoTitle.textContent = meta.name + (urgent ? '　⚠ 緊急対応が必要な波形' : '');
     infoDesc.textContent = meta.desc;
     render();
   }
