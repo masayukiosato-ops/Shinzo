@@ -493,6 +493,7 @@
   };
 
   let currentRhythm = 'nsr';
+  let hideAnswer = false;
   let currentHr = 72;
   let randomSeed = 1;
   let cachedEvents = null;
@@ -992,10 +993,10 @@
     const meta = RHYTHMS[currentRhythm];
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 13px sans-serif';
-    ctx.fillText(`【標準12誘導】 ${meta.name}`, 12, 18);
+    ctx.fillText(hideAnswer ? '【標準12誘導】 ？？？' : `【標準12誘導】 ${meta.name}`, 12, 18);
 
     ctx.font = 'bold 12px monospace';
-    const hrStr = currentRhythm === 'vf' ? '---' : currentHr;
+    const hrStr = (currentRhythm === 'vf' || hideAnswer) ? '---' : currentHr;
     ctx.fillText(`HR: ${hrStr} bpm   |   25mm/s   10mm/mV`, canvas.width - 280, 18);
     ctx.restore();
   }
@@ -1086,7 +1087,7 @@
     render();
   }
 
-  rhythmSelect.addEventListener('change', () => updateState(true));
+  rhythmSelect.addEventListener('change', () => { hideAnswer = false; updateState(true); });
 
   hrSlider.addEventListener('input', (e) => {
     currentHr = Number(e.target.value);
@@ -1161,6 +1162,7 @@
     const level = document.getElementById('quizLevel').value;
     const pool = QUIZ_POOLS[level];
     quizAnswer = pool[Math.floor(Math.random() * pool.length)];
+    hideAnswer = true;
     rhythmSelect.value = quizAnswer;
     randomSeed = Math.floor(Math.random() * 100000) + 1;
     cachedEvents = null;
@@ -1176,6 +1178,7 @@
       '<div id="quizResult" style="margin-top:10px;"></div>';
     quizArea.querySelectorAll('[data-quiz]').forEach(btn => {
       btn.addEventListener('click', () => {
+        hideAnswer = false; render();
         const ok = btn.dataset.quiz === quizAnswer;
         quizTotal++; if (ok) quizCorrect++;
         quizScore.textContent = `${quizCorrect} / ${quizTotal} 問正解`;
@@ -1189,6 +1192,7 @@
   });
 
   document.getElementById('btnMeasure').addEventListener('click', () => {
+    hideAnswer = true;
     const kinds = ['hr','pq','qrs'];
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
     let question, correct, choices, explain;
@@ -1226,6 +1230,7 @@
       '<div id="quizResult" style="margin-top:10px;"></div>';
     quizArea.querySelectorAll('[data-m]').forEach(btn => {
       btn.addEventListener('click', () => {
+        hideAnswer = false; render();
         const ok = btn.dataset.m === correct;
         quizTotal++; if (ok) quizCorrect++;
         quizScore.textContent = `${quizCorrect} / ${quizTotal} 問正解`;
